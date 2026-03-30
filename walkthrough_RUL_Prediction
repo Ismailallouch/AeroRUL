@@ -1,0 +1,151 @@
+# Walkthrough — RUL Prediction Project
+
+## Structure du projet
+
+```
+RUL_Prediction/
+├── main.py                 # Point d'entrée CLI
+├── config.py               # Toute la configuration ici
+├── requirements.txt
+├── README.md
+├── data/CMaps/             # Données NASA (FD001-FD004)
+├── models/
+│   └── lstm_rul_fd001.h5   # Modèle entraîné sur Kaggle
+├── outputs/plots/          # Graphiques générés
+├── dashboard/              # Interface web
+│   ├── index.html
+│   ├── style.css
+│   ├── app.js
+│   └── data.json           # Données auto-générées
+└── src/
+    ├── data_loader.py
+    ├── preprocessing.py
+    ├── model.py
+    ├── evaluation.py
+    ├── train.py
+    ├── predict.py
+    ├── visualize.py
+    └── generate_dashboard_data.py
+```
+
+---
+
+## 🚀 Comment utiliser le projet
+
+### 1. Prédire avec le modèle Kaggle (mode principal)
+
+```bash
+cd c:\Users\saada\Downloads\RUL_Prediction
+venv\Scripts\python.exe main.py predict
+```
+
+**Ce que ça fait** :
+1. Charge [train_FD001.txt](file:///c:/Users/saada/Downloads/RUL_Prediction/data/CMaps/train_FD001.txt) + [test_FD001.txt](file:///c:/Users/saada/Downloads/RUL_Prediction/data/CMaps/test_FD001.txt) + [RUL_FD001.txt](file:///c:/Users/saada/Downloads/RUL_Prediction/data/CMaps/RUL_FD001.txt)
+2. Normalise les features (fit sur train, transform sur test)
+3. Crée les séquences test (30 derniers cycles par moteur)
+4. Charge [models/lstm_rul_fd001.h5](file:///c:/Users/saada/Downloads/RUL_Prediction/models/lstm_rul_fd001.h5)
+5. Prédit la RUL pour les 100 moteurs de test
+6. Affiche RMSE, MAE, R², NASA Score
+7. Sauvegarde 2 graphiques dans `outputs/plots/`
+
+### 2. Lancer le Dashboard interactif
+
+```bash
+venv\Scripts\python.exe main.py dashboard
+```
+
+**Ce que ça fait** :
+1. Génère les données de prédiction → `dashboard/data.json`
+2. Lance un serveur web sur `http://localhost:8050`
+3. Ouvre le navigateur automatiquement
+4. **Ctrl+C** pour arrêter
+
+**Le dashboard affiche** :
+- 4 métriques animées (RMSE, MAE, R², NASA Score)
+- Graphique scatter Prédit vs Réel
+- Distribution des erreurs (colorée : vert=early, rouge=late)
+- Comparaison par moteur (sélecteur de plage)
+- Courbes de dégradation des capteurs (sélecteur de capteur)
+- Architecture du modèle LSTM
+
+### 3. Entraîner un nouveau modèle (sur Kaggle GPU)
+
+```bash
+venv\Scripts\python.exe main.py train
+```
+
+> ⚠️ **Recommandé sur Kaggle avec GPU** — Très lent sur CPU local.
+
+---
+
+## 🔄 Comment changer de dataset
+
+Les données NASA C-MAPSS ont 4 sous-ensembles :
+
+| Subset | Conditions | Pannes | Train | Test |
+|--------|-----------|--------|-------|------|
+| FD001 | 1 | 1 (HPC) | 100 | 100 |
+| FD002 | 6 | 1 (HPC) | 260 | 259 |
+| FD003 | 1 | 2 (HPC+Fan) | 100 | 100 |
+| FD004 | 6 | 2 (HPC+Fan) | 249 | 248 |
+
+### Étapes pour passer à FD002, FD003 ou FD004 :
+
+**1. Modifier `config.py`** — une seule ligne à changer :
+
+```python
+# Ligne 29 dans config.py
+SUBSET = "FD002"  # au lieu de "FD001"
+```
+
+**2. Entraîner un nouveau modèle sur Kaggle** avec ce subset
+
+**3. Copier le modèle** dans `models/` et mettre à jour le chemin :
+
+```python
+# Ligne 76 dans config.py
+BEST_MODEL_PATH = os.path.join(MODEL_DIR, "lstm_rul_fd002.h5")
+```
+
+**4. Pour FD002/FD004** (multi-conditions) : les features constantes changent.
+Modifier `FEATURE_COLS` et `CONSTANT_SENSORS` dans `config.py` :
+
+```python
+# FD002/FD004 : moins de capteurs constants
+CONSTANT_SENSORS = ["s1", "s5", "s16", "s18", "s19"]
+FEATURE_COLS = [
+    "setting_1", "setting_2",  # les settings varient !
+    "s2", "s3", "s4", "s6", "s7", "s8", "s9",
+    "s10", "s11", "s12", "s13", "s14", "s15",
+    "s17", "s20", "s21"
+]
+```
+
+> **Important** : le nombre de features doit matcher l'input du modèle entraîné.
+
+---
+
+## ⚙️ Hyperparamètres modifiables
+
+Tout est dans [config.py](file:///c:/Users/saada/Downloads/RUL_Prediction/config.py) :
+
+| Paramètre | Valeur | Effet |
+|-----------|--------|-------|
+| `SEQUENCE_LENGTH` | `30` | Fenêtre temporelle (↑ = plus de contexte) |
+| `RUL_CLIP` | `125` | Plafond RUL (standard : 125 ou 130) |
+| `LSTM_UNITS` | `(128, 64)` | Taille des couches LSTM |
+| `DROPOUT_RATE` | `0.2` | Régularisation |
+| `EPOCHS` | `100` | Nombre max d'époques |
+| `BATCH_SIZE` | `256` | Taille du batch |
+| `LEARNING_RATE` | `0.001` | Taux d'apprentissage Adam |
+
+---
+
+## ✅ Résultats vérifiés (FD001)
+
+```
+RMSE        : 14.3836
+MAE         : 10.5731
+R² Score    : 0.5879
+NASA Score  : 423.07
+```

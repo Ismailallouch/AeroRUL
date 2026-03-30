@@ -1,0 +1,29 @@
+# Environments
+venv/
+env/
+.env
+__pycache__/
+*.pyc
+*.pyo
+
+# IDEs and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Data and Models
+data/
+models/
+*.h5
+*.hdf5
+outputs/
+*.pdf
+*.png
+*.jpg
+*.mp4
+
+# Python
+*.egg-info/
+build/
+dist/
+.pytest_cache/
